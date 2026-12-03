@@ -1,0 +1,17 @@
+# SQLite database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated dataset CSVs
+users.csv
+transactions.csv
+experiment.csv
+
+# Python & Jupyter artifacts
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.DS_Store

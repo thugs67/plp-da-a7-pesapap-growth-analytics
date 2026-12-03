@@ -1,0 +1,236 @@
+saveOutputs: true
+cells:
+  - kind: 2
+    value: "SELECT \r
+
+      \    t.txn_id,\r
+
+      \    t.user_id,\r
+
+      \    u.signup_date,\r
+
+      \    t.txn_date,\r
+
+      \    CASE \r
+
+      \        WHEN u.user_id IS NULL THEN 'Orphan User ID'\r
+
+      \        WHEN t.txn_date < u.signup_date THEN 'Transaction Before
+      Signup'\r
+
+      \        ELSE 'Valid'\r
+
+      \    END AS issue_type\r
+
+      FROM transactions t\r
+
+      LEFT JOIN users u ON t.user_id = u.user_id\r
+
+      WHERE u.user_id IS NULL \r
+
+      \   OR t.txn_date < u.signup_date;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT \r
+
+      \    product,\r
+
+      \    COUNT(txn_id) AS txn_count,\r
+
+      \    SUM(amount) AS total_revenue,\r
+
+      \    ROUND(AVG(amount), 2) AS avg_transaction_value\r
+
+      FROM transactions\r
+
+      GROUP BY product\r
+
+      ORDER BY total_revenue DESC;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT \r
+
+      \    SUBSTR(txn_date, 1, 7) AS txn_month,\r
+
+      \    COUNT(DISTINCT user_id) AS mau,\r
+
+      \    COUNT(txn_id) AS txn_count,\r
+
+      \    SUM(amount) AS total_revenue\r
+
+      FROM transactions\r
+
+      GROUP BY txn_month\r
+
+      ORDER BY txn_month ASC;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT \r
+
+      \    u.county,\r
+
+      \    COUNT(DISTINCT u.user_id) AS active_users,\r
+
+      \    COUNT(t.txn_id) AS txn_count,\r
+
+      \    SUM(t.amount) AS total_revenue,\r
+
+      \    ROUND(SUM(t.amount) * 1.0 / COUNT(DISTINCT u.user_id), 2) AS
+      revenue_per_active_user\r
+
+      FROM users u\r
+
+      JOIN transactions t ON u.user_id = t.user_id\r
+
+      GROUP BY u.county\r
+
+      ORDER BY total_revenue DESC;\r
+
+      \r\n"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT \r
+
+      \    u.acquisition_channel,\r
+
+      \    COUNT(DISTINCT u.user_id) AS total_signups,\r
+
+      \    COUNT(DISTINCT t.user_id) AS active_users,\r
+
+      \    ROUND(COUNT(DISTINCT t.user_id) * 100.0 / COUNT(DISTINCT u.user_id),
+      2) AS activation_rate_pct,\r
+
+      \    COALESCE(SUM(t.amount), 0) AS total_revenue\r
+
+      FROM users u\r
+
+      LEFT JOIN transactions t ON u.user_id = t.user_id\r
+
+      GROUP BY u.acquisition_channel\r
+
+      ORDER BY total_revenue DESC;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "SELECT \r
+
+      \    product,\r
+
+      \    COUNT(txn_id) AS txn_count,\r
+
+      \    ROUND(AVG(amount), 2) AS avg_transaction_value,\r
+
+      \    SUM(amount) AS total_revenue\r
+
+      FROM transactions\r
+
+      GROUP BY product\r
+
+      HAVING COUNT(txn_id) > 2000 \r
+
+      \   AND AVG(amount) > 1000\r
+
+      ORDER BY total_revenue DESC;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "WITH monthly_revenue AS (\r
+
+      \    SELECT \r
+
+      \        SUBSTR(txn_date, 1, 7) AS txn_month,\r
+
+      \        SUM(amount) AS revenue\r
+
+      \    FROM transactions\r
+
+      \    GROUP BY txn_month\r
+
+      ),\r
+
+      lagged_revenue AS (\r
+
+      \    SELECT \r
+
+      \        txn_month,\r
+
+      \        revenue,\r
+
+      \        LAG(revenue) OVER (ORDER BY txn_month) AS prev_month_revenue\r
+
+      \    FROM monthly_revenue\r
+
+      )\r
+
+      SELECT \r
+
+      \    txn_month,\r
+
+      \    revenue,\r
+
+      \    prev_month_revenue,\r
+
+      \    ROUND((revenue - prev_month_revenue) * 100.0 / prev_month_revenue, 2)
+      AS mom_growth_pct,\r
+
+      \    CASE \r
+
+      \        WHEN prev_month_revenue IS NULL THEN 'Baseline'\r
+
+      \        WHEN revenue > prev_month_revenue * 1.02 THEN 'Growth'\r
+
+      \        WHEN revenue < prev_month_revenue * 0.98 THEN 'Decline'\r
+
+      \        ELSE 'Flat'\r
+
+      \    END AS monthly_trend\r
+
+      FROM lagged_revenue\r
+
+      ORDER BY txn_month;"
+    languageId: oracle-sql
+  - kind: 2
+    value: "WITH user_txn_gaps AS (\r
+
+      \    SELECT \r
+
+      \        txn_id,\r
+
+      \        user_id,\r
+
+      \        txn_date,\r
+
+      \        LAG(txn_date) OVER (PARTITION BY user_id ORDER BY txn_date,
+      txn_id) AS prev_txn_date,\r
+
+      \        CAST(JULIANDAY(txn_date) - JULIANDAY(LAG(txn_date) OVER
+      (PARTITION BY user_id ORDER BY txn_date, txn_id)) AS INTEGER) AS
+      days_since_prev\r
+
+      \    FROM transactions\r
+
+      )\r
+
+      SELECT \r
+
+      \    CASE \r
+
+      \        WHEN days_since_prev IS NULL THEN '1. First Transaction'\r
+
+      \        WHEN days_since_prev <= 7 THEN '2. Fast Repeat (0-7 days)'\r
+
+      \        WHEN days_since_prev <= 30 THEN '3. Regular Repeat (8-30 days)'\r
+
+      \        ELSE '4. Slow Repeat (>30 days)'\r
+
+      \    END AS cadence_segment,\r
+
+      \    COUNT(txn_id) AS txn_count,\r
+
+      \    ROUND(COUNT(txn_id) * 100.0 / SUM(COUNT(txn_id)) OVER (), 2) AS
+      pct_of_txns\r
+
+      FROM user_txn_gaps\r
+
+      GROUP BY cadence_segment\r
+
+      ORDER BY cadence_segment;"
+    languageId: oracle-sql
